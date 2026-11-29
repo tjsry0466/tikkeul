@@ -1,0 +1,14 @@
+# 로컬 개발용 Postgres. 운영은 홈랩 k8s (deploy/ 참고).
+services:
+  db:
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      POSTGRES_USER: tikkeul
+      POSTGRES_PASSWORD: tikkeul
+      POSTGRES_DB: tikkeul
+    ports:
+      - "54329:5432"
+    volumes:
+      - tikkeul-db:/var/lib/postgresql/data
+volumes:
+  tikkeul-db:

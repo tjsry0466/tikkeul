@@ -1,0 +1,12 @@
+{
+  "name": "tikkeul",
+  "private": true,
+  "packageManager": "pnpm@11.28.8",
+  "scripts": {
+    "dev:db": "podman compose up -d db || docker compose up -d db",
+    "dev:api": "pnpm --filter @tikkeul/api dev",
+    "dev:web": "pnpm --filter @tikkeul/web dev",
+    "build": "pnpm --filter @tikkeul/web build && pnpm --filter @tikkeul/api build",
+    "test": "pnpm -r test"
+  }
+}

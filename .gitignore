@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+*.local
+# 실제 명세서 파일은 절대 커밋하지 않는다 (합성 fixture 만 test/fixtures 에)
+inbox/
+*.xlsx
+*.xls
+*.csv
+!apps/api/test/fixtures/**
