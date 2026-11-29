@@ -19,6 +19,7 @@ pnpm --filter @tikkeul/api test                    # vitest: 단위 + HTTP e2e(�
 pnpm build && (cd apps/api && PORT=3123 node dist/main)   # PWA + API 한 서버, http://localhost:3123
 ```
 
+- 이미지: `podman build -t tikkeul:dev .` 뒤 `podman run -p 3130:3000 -e DATABASE_URL=postgres://tikkeul:tikkeul@host.containers.internal:54329/<db> localhost/tikkeul:dev` 로 띄워 `/`·`/sw.js` 200 과 csv·암호 fixture 업로드를 본다. 빌드·테스트만으로는 런타임 의존성 누락(예: devDependency 로 들어간 `dotenv`)을 못 잡는다.
 - 남길 증거: 테스트 요약 줄, 실서버에서 `/manifest.webmanifest`·`/sw.js` 200, 업로드 응답의 `totalMatches`.
 - 실패 시: `.env` 는 `apps/api/.env`(dotenv 는 cwd 기준). podman VM 디스크가 차면 이미지 빌드가 `no space left on device` 로 실패한다.
 
