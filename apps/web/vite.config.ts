@@ -7,6 +7,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // 운영은 oauth2-proxy 뒤라 manifest 도 로그인 쿠키가 있어야 받는다 — 브라우저는 기본으로 쿠키 없이 받는다.
+      useCredentials: true,
       includeAssets: ['favicon.ico', 'favicon.svg', 'icon-192.png', 'icon-512.png'],
       manifest: {
         name: '티끌',
@@ -24,7 +26,8 @@ export default defineConfig({
         ],
       },
       // 금융 데이터(API 응답)는 서비스 워커 캐시에 남기지 않는다 — 앱 껍데기만 캐시한다.
-      workbox: { navigateFallbackDenylist: [/^\/api\//], runtimeCaching: [] },
+      // /oauth2/ 는 로그인 콜백이다 — 서비스 워커가 캐시한 index.html 로 가로채면 로그인이 끝나지 않는다.
+      workbox: { navigateFallbackDenylist: [/^\/api\//, /^\/oauth2\//], runtimeCaching: [] },
     }),
   ],
   server: { proxy: { '/api': 'http://localhost:3000' } },

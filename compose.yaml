@@ -1,4 +1,4 @@
-# 로컬 개발용 Postgres. 운영은 홈랩 k8s (deploy/ 참고).
+# 로컬 개발용 Postgres. 운영은 홈랩 k8s (CLAUDE.md «배포»).
 services:
   db:
     image: docker.io/library/postgres:16-alpine

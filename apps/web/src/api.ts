@@ -63,7 +63,13 @@ export class ApiError extends Error {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, init);
+  const res = await fetch(`/api${path}`, { ...init, redirect: 'manual' });
+  // 운영은 oauth2-proxy(Authentik) 뒤다. 세션이 끝나면 /api 도 로그인 페이지로 302 한다.
+  // fetch 가 그 302 를 따라가면 다른 출처라 조용히 실패하므로, 화면째 로그인으로 보낸다.
+  if (res.type === 'opaqueredirect' || res.status === 401) {
+    location.assign(`/oauth2/start?rd=${encodeURIComponent(location.pathname + location.search)}`);
+    throw new ApiError('로그인이 필요합니다');
+  }
   const text = await res.text();
   const body = text ? JSON.parse(text) : undefined;
   if (!res.ok) throw new ApiError(body?.message ?? `요청 실패 (${res.status})`, body?.preview);

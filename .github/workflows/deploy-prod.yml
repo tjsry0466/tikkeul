@@ -1,0 +1,87 @@
+# 운영 배포 — main push → 테스트 → 이미지 빌드 → Harbor push(tag=sha8) → 태그 레포 newTag 갱신
+#   → gitops deploy-promoter 가 1분 안에 gitops 로 옮김 → ArgoCD 자동 sync. (marry-do·catlog 와 같은 모양)
+# 공개 레포라 GitHub 호스티드 러너만 쓴다 — 홈랩 self-hosted 러너에 fork 코드가 돌 길을 만들지 않는다.
+# pull_request 트리거를 두지 않는다 — secret 이 있는 잡은 main push 에서만 돈다.
+name: Deploy Production
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: harbor.kyojs.com/tjsry0466/tikkeul
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tikkeul
+          POSTGRES_PASSWORD: tikkeul
+          POSTGRES_DB: tikkeul_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U tikkeul" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @tikkeul/api test
+        env:
+          TEST_DATABASE_URL: postgres://tikkeul:tikkeul@localhost:5432/tikkeul_test
+      - run: pnpm build
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: ver
+        run: echo "version=$(echo ${{ github.sha }} | cut -c1-8)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: harbor.kyojs.com
+          username: ${{ secrets.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.ver.outputs.version }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: jirum-alarm/jirum-alarm-deploy-tags
+          ref: main
+          # 태그 레포에만 쓸 수 있는 deploy key(ci-tikkeul). gitops 에는 못 쓴다.
+          ssh-key: ${{ secrets.DEPLOY_TAGS_KEY }}
+          path: deploy-tags
+
+      - name: Bump image tag
+        working-directory: deploy-tags
+        env:
+          NEW_TAG: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          yq -i '(.images[] | select(.name == strenv(IMAGE)) | .newTag) = strenv(NEW_TAG)' apps/tikkeul/overlays/prod/kustomization.yaml
+          git config user.email "github-actions@github.com"
+          git config user.name "github-actions"
+          git add .
+          git diff-index --quiet HEAD || git commit -m "tikkeul: update image tag $NEW_TAG"
+          for i in 1 2 3; do git push origin main && exit 0; git pull --rebase origin main; done
+          exit 1

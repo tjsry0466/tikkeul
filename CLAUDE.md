@@ -23,6 +23,14 @@ pnpm build && (cd apps/api && PORT=3123 node dist/main)   # PWA + API 한 서버
 - 남길 증거: 테스트 요약 줄, 실서버에서 `/manifest.webmanifest`·`/sw.js` 200, 업로드 응답의 `totalMatches`.
 - 실패 시: `.env` 는 `apps/api/.env`(dotenv 는 cwd 기준). podman VM 디스크가 차면 이미지 빌드가 `no space left on device` 로 실패한다.
 
-## 배포 (미정)
+## 배포
 
-홈랩 k8s(catlog 와 같은 ArgoCD 패턴) 예정. 금융 데이터라 공개 게이트웨이(`home-gateway`, `*.kyojs.com`)에 올리지 않는다 — tailnet/LAN 전용 경로와 인증을 함께 정한다(API 에 인증이 아직 없다 — LAN 전용이면 집 와이파이의 모든 기기가 읽고 쓸 수 있다).
+https://tikkeul.kyojs.com — 홈랩 prod k8s, ns `tikkeul`(개인 테넌트, AppProject `tenants`). 2026-11-29 결정: 공개 게이트웨이에 올리되 Authentik 로그인을 통과한 사용자 `seonkyo` 한 명만 들어온다.
+
+- 흐름: main push → `.github/workflows/deploy-prod.yml`(테스트 → Harbor `tjsry0466/tikkeul:<sha8>` → 태그 레포 `jirum-alarm-deploy-tags`) → gitops deploy-promoter → ArgoCD.
+- 매니페스트는 gitops `apps/tikkeul/overlays/prod`(앱·oauth2-proxy `tikkeul-auth`·Postgres `local-nvme` PVC·일일 pg-backup → Garage). 이 레포엔 두지 않는다.
+- 인증은 앱 밖에서 한다. HTTPRoute 는 oauth2-proxy 만 가리킨다. 앱 Service 를 게이트웨이에 붙이지 않는다(앱 자체엔 인증이 없다).
+- 누가 들어오는지는 Authentik blueprint `jirum-alarm-iac ansible/roles/authentik/files/blueprints/tikkeul-oidc.yaml` 의 사용자 바인딩이 정한다.
+- 비밀은 Infisical prod `/tenant-tikkeul` → ESO. 위치 지도는 jirum vault `credentials/tenant-secret-paths.md`.
+- 웹은 oauth2-proxy 뒤라는 것을 안다: manifest 는 `crossorigin="use-credentials"`, 서비스 워커는 `/oauth2/` 를 가로채지 않고, `/api` 가 로그인으로 302 하면 화면째 `/oauth2/start` 로 보낸다(`apps/web/src/api.ts`).
+- 배포 확인: gitops `python3 scripts/deploy-verify.py tikkeul --expect <sha8>`.
