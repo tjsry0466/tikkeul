@@ -1,7 +1,7 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { Account, AccountKind, api, ApiError, ImportSummary, won } from '../api';
 
-const KIND_LABEL: Record<AccountKind, string> = { credit_card: '신용카드', check_card: '체크카드', bank: '통장' };
+const KIND_LABEL: Record<AccountKind, string> = { credit_card: '신용카드', check_card: '체크카드', bank: '통장', other: '페이·기타' };
 
 export function UploadView({ accounts, onChanged }: { accounts: Account[]; onChanged: () => void }) {
   const [accountId, setAccountId] = useState<number | ''>('');
@@ -11,18 +11,14 @@ export function UploadView({ accounts, onChanged }: { accounts: Account[]; onCha
   const [result, setResult] = useState<ImportSummary | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
 
-  useEffect(() => {
-    if (accountId === '' && accounts.length > 0) setAccountId(accounts[0].id);
-  }, [accounts, accountId]);
-
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (accountId === '' || !file) return;
+    if (!file) return;
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      setResult(await api.upload(accountId, file, password));
+      setResult(await api.upload(accountId === '' ? null : accountId, file, password));
       setPassword('');
       onChanged();
     } catch (err) {
@@ -38,8 +34,8 @@ export function UploadView({ accounts, onChanged }: { accounts: Account[]; onCha
         <h2>명세서 올리기</h2>
         <label>
           결제수단
-          <select value={accountId} onChange={(e) => setAccountId(Number(e.target.value))} required>
-            {accounts.length === 0 && <option value="">먼저 아래에서 추가하세요</option>}
+          <select value={accountId} onChange={(e) => setAccountId(e.target.value === '' ? '' : Number(e.target.value))}>
+            <option value="">자동 (뱅크샐러드 내보내기)</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name} ({KIND_LABEL[a.kind]})
@@ -48,14 +44,14 @@ export function UploadView({ accounts, onChanged }: { accounts: Account[]; onCha
           </select>
         </label>
         <label>
-          파일 (xlsx · xls · csv)
-          <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
+          파일 (zip · xlsx · xls · csv)
+          <input type="file" accept=".zip,.xlsx,.xls,.csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
         </label>
         <label>
           파일 비밀번호 (걸려 있을 때만)
           <input type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
-        <button type="submit" disabled={busy || accountId === '' || !file}>
+        <button type="submit" disabled={busy || !file}>
           {busy ? '올리는 중…' : '올리기'}
         </button>
         <p className="muted small">파일과 비밀번호는 서버 메모리에서만 쓰고 저장하지 않습니다.</p>
@@ -69,6 +65,8 @@ export function UploadView({ accounts, onChanged }: { accounts: Account[]; onCha
             {result.duplicateCount > 0 && `, 중복 ${result.duplicateCount}건 건너뜀`}
           </p>
           <p>파싱 합계 {won(result.parsedTotal)}</p>
+          {result.missingCount > 0 && <p>새 파일에서 사라진 {result.missingCount}건은 합계에서 뺐습니다.</p>}
+          {result.monthlyChecks && <MonthlyChecks checks={result.monthlyChecks} />}
           {result.totalMatches === true && <p className="good">명세서 합계와 맞습니다 ✓</p>}
           {result.totalMatches === false && (
             <p className="error">명세서 합계 {won(result.statementTotal ?? 0)} 와 다릅니다 — 파서를 확인해야 합니다.</p>
@@ -102,6 +100,16 @@ export function UploadView({ accounts, onChanged }: { accounts: Account[]; onCha
 
       <AccountForm onCreated={onChanged} />
     </section>
+  );
+}
+
+function MonthlyChecks({ checks }: { checks: NonNullable<ImportSummary['monthlyChecks']> }) {
+  const bad = checks.filter((c) => c.mismatched.length > 0);
+  if (bad.length === 0) return <p className="good">{checks.length}개월 분류별 합계가 모두 맞습니다 ✓</p>;
+  return (
+    <p className="error">
+      합계가 다른 달: {bad.map((c) => `${c.month} (${c.mismatched.join(', ')})`).join(' · ')}
+    </p>
   );
 }
 

@@ -1,5 +1,7 @@
 import officeCrypto from 'officecrypto-tool';
 import * as XLSX from 'xlsx';
+import { PasswordRequiredError, WrongPasswordError } from './errors';
+import { extractSpreadsheet } from './zip';
 
 /** 파일 형식만 푼 결과 — 시트마다 문자열 표 하나. 열의 뜻은 모른다. */
 export interface RawTable {
@@ -7,26 +9,17 @@ export interface RawTable {
   rows: string[][];
 }
 
-export class PasswordRequiredError extends Error {
-  constructor() {
-    super('비밀번호가 걸린 파일입니다. 비밀번호를 함께 보내 주세요.');
-  }
-}
-
-export class WrongPasswordError extends Error {
-  constructor() {
-    super('비밀번호가 맞지 않습니다.');
-  }
-}
+export { PasswordRequiredError, WrongPasswordError };
 
 /**
  * 엑셀·csv 파일을 문자열 표로 바꾼다.
+ * - 엑셀 하나를 담은 zip(뱅크샐러드 내보내기 메일) → 먼저 꺼낸다.
  * - 암호 걸린 xlsx(CFB 컨테이너) → 비밀번호로 푼다.
  * - 확장자만 .xls 인 HTML 표 → SheetJS 가 HTML 로 읽는다.
  * - csv 는 EUC-KR(cp949) 로 내려받는 은행이 많아 UTF-8 이 깨지면 949 로 다시 읽는다.
  */
 export async function loadTables(buf: Buffer, fileName: string, password?: string): Promise<RawTable[]> {
-  let data = buf;
+  let data = (await extractSpreadsheet(buf, password)) ?? buf;
   // isEncrypted 는 CFB(OLE) 컨테이너가 아니면 예외를 던진다 — HTML·csv·일반 xlsx(zip)는 먼저 걸러낸다.
   if (isCfb(data) && officeCrypto.isEncrypted(data)) {
     if (!password) throw new PasswordRequiredError();

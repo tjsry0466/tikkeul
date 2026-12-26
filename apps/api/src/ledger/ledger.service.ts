@@ -1,8 +1,9 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { DB, Db } from '../db/db';
 import { accounts, categories, categoryRules, transactions } from '../db/schema';
 import { matchCategory } from './category-matcher';
+import { sourceCategoryName } from './source-category';
 import { kstMonthRange } from './kst';
 
 type NewAccount = typeof accounts.$inferInsert;
@@ -55,22 +56,25 @@ export class LedgerService {
 
   async deleteRule(id: number) {
     await this.db.delete(categoryRules).where(eq(categoryRules.id, id));
+    await this.reapplyRules();
   }
 
-  /** manual 이 아닌 거래 전부에 규칙을 다시 적용한다. 바뀐 건수를 돌려준다. */
+  /** manual 이 아닌 거래 전부에 규칙을 다시 적용한다. 맞는 규칙이 없으면 원본 서비스의 분류로 돌아간다. 바뀐 건수를 돌려준다. */
   async reapplyRules(): Promise<number> {
     const rules = await this.listRules();
     const rows = await this.db
-      .select({ id: transactions.id, merchant: transactions.merchantRaw, categoryId: transactions.categoryId })
+      .select({ id: transactions.id, merchant: transactions.merchantRaw, categoryId: transactions.categoryId, sourceCategory: transactions.sourceCategory })
       .from(transactions)
-      .where(or(isNull(transactions.categorySource), eq(transactions.categorySource, 'rule')));
+      .where(or(isNull(transactions.categorySource), ne(transactions.categorySource, 'manual')));
+    const idByName = new Map((await this.listCategories()).map((c) => [c.name, c.id]));
     let updated = 0;
     for (const r of rows) {
-      const next = matchCategory(r.merchant, rules);
+      const byRule = matchCategory(r.merchant, rules);
+      const next = byRule ?? idByName.get(sourceCategoryName(r.sourceCategory) ?? '') ?? null;
       if (next === r.categoryId) continue;
       await this.db
         .update(transactions)
-        .set({ categoryId: next, categorySource: next ? 'rule' : null })
+        .set({ categoryId: next, categorySource: byRule ? 'rule' : next ? 'source' : null })
         .where(eq(transactions.id, r.id));
       updated++;
     }
@@ -97,7 +101,7 @@ export class LedgerService {
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
       .leftJoin(categories, eq(categories.id, transactions.categoryId))
-      .where(and(gte(transactions.occurredAt, start), lt(transactions.occurredAt, end)))
+      .where(and(gte(transactions.occurredAt, start), lt(transactions.occurredAt, end), isNull(transactions.missingSince)))
       .orderBy(desc(transactions.occurredAt), desc(transactions.id));
   }
 
@@ -147,7 +151,7 @@ export class LedgerService {
       })
       .from(transactions)
       .leftJoin(categories, eq(categories.id, transactions.categoryId))
-      .where(and(gte(transactions.occurredAt, start), lt(transactions.occurredAt, end)))
+      .where(and(gte(transactions.occurredAt, start), lt(transactions.occurredAt, end), isNull(transactions.missingSince)))
       .groupBy(transactions.categoryId, categories.name, categories.kind, uncategorizedKind);
 
     const byCategory: CategoryTotal[] = rows

@@ -12,10 +12,10 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
-export const accountKind = pgEnum('account_kind', ['credit_card', 'check_card', 'bank']);
+export const accountKind = pgEnum('account_kind', ['credit_card', 'check_card', 'bank', 'other']);
 export const categoryKind = pgEnum('category_kind', ['expense', 'income', 'transfer']);
 export const matchType = pgEnum('match_type', ['contains', 'regex']);
-export const categorySource = pgEnum('category_source', ['rule', 'manual']);
+export const categorySource = pgEnum('category_source', ['rule', 'manual', 'source']);
 
 /** 결제수단 — 카드 한 장·통장 하나. */
 export const accounts = pgTable('accounts', {
@@ -31,7 +31,8 @@ export const importBatches = pgTable(
   'import_batches',
   {
     id: serial('id').primaryKey(),
-    accountId: integer('account_id').notNull().references(() => accounts.id),
+    /** 결제수단이 여러 개 섞인 파일(뱅크샐러드)은 null. */
+    accountId: integer('account_id').references(() => accounts.id),
     parserKey: text('parser_key').notNull(),
     fileName: text('file_name').notNull(),
     fileSha256: text('file_sha256').notNull(),
@@ -81,6 +82,10 @@ export const transactions = pgTable(
     isCancel: boolean('is_cancel').notNull().default(false),
     categoryId: integer('category_id').references(() => categories.id),
     categorySource: categorySource('category_source'),
+    /** 원본 서비스가 붙인 분류('지출/식비'). 규칙도 손 분류도 없을 때 쓴다. */
+    sourceCategory: text('source_category'),
+    /** 나중에 받은 같은 기간 파일에서 이 거래가 사라진 때. 값이 있으면 목록·합계에서 뺀다. */
+    missingSince: timestamp('missing_since', { withTimezone: true }),
     dedupeKey: text('dedupe_key').notNull().unique(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

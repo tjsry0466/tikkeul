@@ -1,4 +1,4 @@
-export type AccountKind = 'credit_card' | 'check_card' | 'bank';
+export type AccountKind = 'credit_card' | 'check_card' | 'bank' | 'other';
 
 export interface Account {
   id: number;
@@ -23,7 +23,7 @@ export interface Transaction {
   accountName: string;
   categoryId: number | null;
   categoryName: string | null;
-  categorySource: 'rule' | 'manual' | null;
+  categorySource: 'rule' | 'manual' | 'source' | null;
 }
 
 export interface CategoryTotal {
@@ -49,6 +49,8 @@ export interface ImportSummary {
   parsedTotal: number;
   statementTotal: number | null;
   totalMatches: boolean | null;
+  monthlyChecks: { month: string; checked: number; mismatched: string[] }[] | null;
+  missingCount: number;
   periodStart: string | null;
   periodEnd: string | null;
 }
@@ -90,9 +92,9 @@ export const api = {
   setCategory: (id: number, categoryId: number | null, saveRule: boolean) =>
     call<Transaction>(`/transactions/${id}/category`, json('PATCH', { categoryId, saveRule })),
   report: (month: string) => call<MonthlyReport>(`/reports/monthly?month=${month}`),
-  upload: (accountId: number, file: File, password: string) => {
+  upload: (accountId: number | null, file: File, password: string) => {
     const form = new FormData();
-    form.append('accountId', String(accountId));
+    if (accountId !== null) form.append('accountId', String(accountId));
     if (password) form.append('password', password);
     form.append('file', file);
     return call<ImportSummary>('/imports', { method: 'POST', body: form });
