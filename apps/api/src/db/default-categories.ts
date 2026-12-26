@@ -8,6 +8,7 @@ export const DEFAULT_CATEGORIES: NewCategory[] = [
   { name: '카페·간식', kind: 'expense' },
   { name: '교통', kind: 'expense' },
   { name: '쇼핑', kind: 'expense' },
+  { name: '상품권·선불', kind: 'expense' },
   { name: '생활', kind: 'expense' },
   { name: '주거·통신', kind: 'expense' },
   { name: '의료', kind: 'expense' },
