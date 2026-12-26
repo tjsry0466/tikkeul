@@ -46,6 +46,9 @@ h2 { font-size: 16px; margin: 0 0 12px; }
 .plus { color: var(--plus); }
 .uncat { color: var(--danger); }
 
+.books { display: flex; gap: 8px; margin: 4px 0 8px; }
+.books button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.books button.on { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 20px; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
 .stat .label { display: block; color: var(--muted); font-size: 12px; }

@@ -15,6 +15,7 @@ import {
 export const accountKind = pgEnum('account_kind', ['credit_card', 'check_card', 'bank', 'other']);
 export const categoryKind = pgEnum('category_kind', ['expense', 'income', 'transfer']);
 export const matchType = pgEnum('match_type', ['contains', 'regex']);
+export const ruleDirection = pgEnum('rule_direction', ['in', 'out']);
 export const categorySource = pgEnum('category_source', ['rule', 'manual', 'source']);
 
 /** 결제수단 — 카드 한 장·통장 하나. */
@@ -23,6 +24,8 @@ export const accounts = pgTable('accounts', {
   name: text('name').notNull(),
   kind: accountKind('kind').notNull(),
   institution: text('institution').notNull(),
+  /** 장부 이름. 월 합계는 장부마다 따로 낸다(개인 돈과 사이드 프로젝트 돈을 섞지 않는다). */
+  book: text('book').notNull().default('개인'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -55,13 +58,22 @@ export const categories = pgTable('categories', {
   parentId: integer('parent_id'),
 });
 
-/** 가맹점명 → 분류 규칙. priority 가 큰 규칙이 먼저 맞는다. */
+/** 가맹점명 → 분류 규칙. priority 가 큰 규칙이 먼저 맞는다. 조건 열은 비어 있으면 따지지 않는다. */
 export const categoryRules = pgTable('category_rules', {
   id: serial('id').primaryKey(),
   pattern: text('pattern').notNull(),
   matchType: matchType('match_type').notNull().default('contains'),
   categoryId: integer('category_id').notNull().references(() => categories.id),
   priority: integer('priority').notNull().default(0),
+  direction: ruleDirection('direction'),
+  /** 부호를 뗀 금액의 범위(양 끝 포함). */
+  minAmount: bigint('min_amount', { mode: 'number' }),
+  maxAmount: bigint('max_amount', { mode: 'number' }),
+  book: text('book'),
+  /** 원본 분류가 이 말로 시작할 때만. 예: '이체/' */
+  sourcePrefix: text('source_prefix'),
+  /** 이 장부의 계좌와 주고받은 이체일 때만(같은 금액·반대 방향이 10분 안에 있는 거래). */
+  counterBook: text('counter_book'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

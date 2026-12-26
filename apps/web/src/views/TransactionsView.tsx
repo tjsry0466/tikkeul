@@ -3,12 +3,13 @@ import { api, Category, Transaction, won } from '../api';
 
 interface Props {
   month: string;
+  book: string;
   version: number;
   categories: Category[];
   onChanged: () => void;
 }
 
-export function TransactionsView({ month, version, categories, onChanged }: Props) {
+export function TransactionsView({ month, book, version, categories, onChanged }: Props) {
   const [rows, setRows] = useState<Transaction[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [onlyUncategorized, setOnlyUncategorized] = useState(false);
@@ -16,8 +17,8 @@ export function TransactionsView({ month, version, categories, onChanged }: Prop
 
   useEffect(() => {
     setError(null);
-    api.transactions(month).then(setRows).catch((e: Error) => setError(e.message));
-  }, [month, version]);
+    api.transactions(month, book).then(setRows).catch((e: Error) => setError(e.message));
+  }, [month, book, version]);
 
   async function change(t: Transaction, value: string) {
     const categoryId = value === '' ? null : Number(value);

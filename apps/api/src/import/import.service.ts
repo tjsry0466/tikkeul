@@ -2,10 +2,9 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import { createHash } from 'node:crypto';
 import { and, desc, eq, gte, inArray, isNull, lt } from 'drizzle-orm';
 import { DB, Db } from '../db/db';
-import { accounts, categories, categoryRules, importBatches, transactions } from '../db/schema';
-import { matchCategory } from '../ledger/category-matcher';
+import { accounts, importBatches, transactions } from '../db/schema';
+import { LedgerService } from '../ledger/ledger.service';
 import { kstDate } from '../ledger/kst';
-import { sourceCategoryName } from '../ledger/source-category';
 import { dedupeKeys } from './dedupe';
 import { loadTables, PasswordRequiredError, RawTable, WrongPasswordError } from './loader/file-loader';
 import { MonthlyCheck, ParsedTransaction, STATEMENT_PARSERS, StatementParser } from './parsers/statement-parser';
@@ -58,6 +57,7 @@ export class ImportService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(STATEMENT_PARSERS) private readonly parsers: StatementParser[],
+    private readonly ledger: LedgerService,
   ) {}
 
   async importFile(input: ImportInput): Promise<ImportSummary> {
@@ -100,9 +100,7 @@ export class ImportService {
     const dates = txs.map((t) => kstDate(t.occurredAt)).sort();
     const period = { periodStart: dates[0] ?? null, periodEnd: dates.at(-1) ?? null };
 
-    return this.db.transaction(async (tx) => {
-      const rules = await tx.select().from(categoryRules);
-      const idByName = new Map((await tx.select().from(categories)).map((c) => [c.name, c.id]));
+    const summary = await this.db.transaction(async (tx) => {
       const accountIds = accountId === null ? await this.resolveAccounts(tx, txs, parser) : null;
 
       const [batch] = await tx
@@ -128,10 +126,7 @@ export class ImportService {
       }
       const values: NewTransaction[] = [...byAccount].flatMap(([id, list]) => {
         const keys = dedupeKeys(id, list);
-        return list.map((t, i): NewTransaction => {
-          const byRule = matchCategory(t.merchantRaw, rules);
-          const categoryId = byRule ?? idByName.get(sourceCategoryName(t.sourceCategory) ?? '') ?? null;
-          return {
+        return list.map((t, i): NewTransaction => ({
             accountId: id,
             importBatchId: batch.id,
             sourceRow: t.sourceRow,
@@ -142,12 +137,9 @@ export class ImportService {
             approvalNo: t.approvalNo ?? null,
             installmentMonths: t.installmentMonths ?? null,
             isCancel: t.isCancel,
-            categoryId,
-            categorySource: byRule ? 'rule' : categoryId ? 'source' : null,
             sourceCategory: t.sourceCategory ?? null,
             dedupeKey: keys[i],
-          };
-        });
+          }));
       });
 
       let insertedCount = 0;
@@ -176,6 +168,9 @@ export class ImportService {
         ...period,
       };
     });
+    // 장부 사이 이체는 상대 거래까지 들어와야 알 수 있어, 다 넣은 뒤 분류한다.
+    await this.ledger.reapplyRules();
+    return summary;
   }
 
   private pick(tables: RawTable[], parsers: StatementParser[]): { parser: StatementParser; table: RawTable } | undefined {

@@ -98,6 +98,7 @@ export function UploadView({ accounts, onChanged }: { accounts: Account[]; onCha
         </div>
       )}
 
+      <AccountBooks accounts={accounts} onChanged={onChanged} />
       <AccountForm onCreated={onChanged} />
     </section>
   );
@@ -110,6 +111,41 @@ function MonthlyChecks({ checks }: { checks: NonNullable<ImportSummary['monthlyC
     <p className="error">
       합계가 다른 달: {bad.map((c) => `${c.month} (${c.mismatched.join(', ')})`).join(' · ')}
     </p>
+  );
+}
+
+function AccountBooks({ accounts, onChanged }: { accounts: Account[]; onChanged: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const books = [...new Set(['개인', ...accounts.map((a) => a.book)])];
+  if (accounts.length === 0 || books.length < 2) return null;
+
+  async function change(id: number, book: string) {
+    try {
+      setError(null);
+      await api.setBook(id, book);
+      onChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  return (
+    <details className="card">
+      <summary>결제수단별 장부</summary>
+      {accounts.map((a) => (
+        <label key={a.id}>
+          {a.name}
+          <select value={a.book} onChange={(e) => change(a.id, e.target.value)}>
+            {books.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      {error && <p className="error">{error}</p>}
+    </details>
   );
 }
 

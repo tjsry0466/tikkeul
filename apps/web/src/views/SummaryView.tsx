@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react';
 import { api, MonthlyReport, won } from '../api';
 
-export function SummaryView({ month, version }: { month: string; version: number }) {
+export function SummaryView({ month, book, version }: { month: string; book: string; version: number }) {
   const [report, setReport] = useState<MonthlyReport | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setError(null);
-    api.report(month).then(setReport).catch((e: Error) => setError(e.message));
-  }, [month, version]);
+    api.report(month, book).then(setReport).catch((e: Error) => setError(e.message));
+  }, [month, book, version]);
 
   if (error) return <p className="error">{error}</p>;
   if (!report) return <p className="muted">불러오는 중…</p>;
 
   const spending = report.byCategory.filter((c) => c.kind === 'expense');
-  const max = Math.max(1, ...spending.map((c) => Math.abs(c.total)));
+  const max = Math.max(1, ...spending.map((c) => -c.total));
   const transfers = report.byCategory.filter((c) => c.kind === 'transfer');
 
   return (
@@ -22,7 +22,7 @@ export function SummaryView({ month, version }: { month: string; version: number
       <div className="stats">
         <div className="stat">
           <span className="label">쓴 돈</span>
-          <strong>{won(Math.abs(report.expense))}</strong>
+          <strong>{won(-report.expense)}</strong>
         </div>
         <div className="stat">
           <span className="label">들어온 돈</span>
@@ -38,10 +38,10 @@ export function SummaryView({ month, version }: { month: string; version: number
             <li key={c.categoryId ?? 'none'}>
               <div className="bar-head">
                 <span className={c.categoryId === null ? 'uncat' : ''}>{c.name}</span>
-                <span className="num">{won(Math.abs(c.total))}</span>
+                <span className="num">{won(-c.total)}</span>
               </div>
               <div className="bar">
-                <div style={{ width: `${(Math.abs(c.total) / max) * 100}%` }} />
+                <div style={{ width: `${(Math.max(0, -c.total) / max) * 100}%` }} />
               </div>
               <span className="muted small">{c.count}건</span>
             </li>

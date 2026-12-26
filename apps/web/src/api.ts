@@ -5,6 +5,7 @@ export interface Account {
   name: string;
   kind: AccountKind;
   institution: string;
+  book: string;
 }
 
 export interface Category {
@@ -86,12 +87,15 @@ const json = (method: string, data: unknown): RequestInit => ({
 
 export const api = {
   accounts: () => call<Account[]>('/accounts'),
-  createAccount: (a: Omit<Account, 'id'>) => call<Account>('/accounts', json('POST', a)),
+  createAccount: (a: Omit<Account, 'id' | 'book'>) => call<Account>('/accounts', json('POST', a)),
+  setBook: (id: number, book: string) => call<Account>(`/accounts/${id}/book`, json('PATCH', { book })),
   categories: () => call<Category[]>('/categories'),
-  transactions: (month: string) => call<Transaction[]>(`/transactions?month=${month}`),
+  transactions: (month: string, book: string) =>
+    call<Transaction[]>(`/transactions?month=${month}&book=${encodeURIComponent(book)}`),
   setCategory: (id: number, categoryId: number | null, saveRule: boolean) =>
     call<Transaction>(`/transactions/${id}/category`, json('PATCH', { categoryId, saveRule })),
-  report: (month: string) => call<MonthlyReport>(`/reports/monthly?month=${month}`),
+  report: (month: string, book: string) =>
+    call<MonthlyReport>(`/reports/monthly?month=${month}&book=${encodeURIComponent(book)}`),
   upload: (accountId: number | null, file: File, password: string) => {
     const form = new FormData();
     if (accountId !== null) form.append('accountId', String(accountId));

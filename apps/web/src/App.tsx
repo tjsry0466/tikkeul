@@ -17,6 +17,7 @@ export function App() {
   const [month, setMonth] = useState(currentMonth());
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [book, setBook] = useState('개인');
   const [error, setError] = useState<string | null>(null);
   // 올리기·분류 변경 뒤 요약·내역을 다시 읽게 하는 신호
   const [version, setVersion] = useState(0);
@@ -31,6 +32,8 @@ export function App() {
       .catch((e: Error) => setError(e.message));
   }, [version]);
 
+  const books = [...new Set(['개인', ...accounts.map((a) => a.book)])];
+
   return (
     <div className="app">
       <header className="top">
@@ -44,11 +47,23 @@ export function App() {
         )}
       </header>
 
+      {tab !== 'upload' && books.length > 1 && (
+        <div className="books" role="group" aria-label="장부">
+          {books.map((b) => (
+            <button key={b} aria-pressed={b === book} className={b === book ? 'on' : ''} onClick={() => setBook(b)}>
+              {b}
+            </button>
+          ))}
+        </div>
+      )}
+
       {error && <p className="error">{error}</p>}
 
       <main>
-        {tab === 'summary' && <SummaryView month={month} version={version} />}
-        {tab === 'transactions' && <TransactionsView month={month} version={version} categories={categories} onChanged={bump} />}
+        {tab === 'summary' && <SummaryView month={month} book={book} version={version} />}
+        {tab === 'transactions' && (
+          <TransactionsView month={month} book={book} version={version} categories={categories} onChanged={bump} />
+        )}
         {tab === 'upload' && <UploadView accounts={accounts} onChanged={bump} />}
       </main>
 
